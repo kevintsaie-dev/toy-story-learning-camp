@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#4aa9e6" />
+  <title>玩具總動員學習營 · Learning Camp</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A4%A0%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <!-- 雲朵背景（Andy 的房間壁紙風） -->
+  <div class="sky" aria-hidden="true">
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+    <div class="cloud c3"></div>
+    <div class="cloud c4"></div>
+    <div class="cloud c5"></div>
+  </div>
+
+  <!-- ============ 登入 / 帳號選擇畫面 ============ -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-badge">🤠</div>
+      <h1 class="auth-title">玩具總動員<br />學習營</h1>
+      <p class="auth-sub">多學員學習管理 · 每個帳號資料獨立保存</p>
+
+      <div id="accountPicker" class="account-picker">
+        <label class="field-label">選擇你的帳號</label>
+        <div id="accountList" class="account-list"></div>
+        <button id="showCreateAcct" class="btn btn-ghost btn-block">＋ 建立新帳號</button>
+      </div>
+
+      <form id="createAcctForm" class="create-acct hidden" autocomplete="off">
+        <label class="field-label">帳號名稱（例如：王老師）</label>
+        <input id="newAcctName" class="input" type="text" maxlength="24" placeholder="輸入你的名字" required />
+        <label class="field-label">安全碼（4 位數字，選填）</label>
+        <input id="newAcctPin" class="input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="例如 1995（可留空）" />
+        <div class="row-btns">
+          <button type="button" id="cancelCreate" class="btn btn-ghost">返回</button>
+          <button type="submit" class="btn btn-primary">建立並進入 🚀</button>
+        </div>
+      </form>
+
+      <form id="pinForm" class="pin-form hidden" autocomplete="off">
+        <p class="pin-hello">Howdy, <span id="pinAcctName"></span>！</p>
+        <label class="field-label">請輸入安全碼</label>
+        <input id="pinInput" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" />
+        <p id="pinError" class="pin-error hidden">安全碼不對喔，再試一次！</p>
+        <div class="row-btns">
+          <button type="button" id="pinBack" class="btn btn-ghost">返回</button>
+          <button type="submit" class="btn btn-primary">進入 🚀</button>
+        </div>
+      </form>
+    </div>
+    <p class="auth-foot">✨ 所有資料儲存在你自己的裝置，不會上傳到任何伺服器</p>
+  </section>
+
+  <!-- ============ 主應用 ============ -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">🤠</span>
+        <span class="brand-name">學習營</span>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-view="students">👦 學員</button>
+        <button class="tab" data-view="log">📒 學習日誌</button>
+        <button class="tab" data-view="recommend">🧭 適性推薦</button>
+        <button class="tab" data-view="payroll">💰 月結薪資</button>
+      </nav>
+      <div class="user-chip">
+        <button id="userMenuBtn" class="user-btn"><span id="userAvatar">🚀</span> <span id="userName">帳號</span> ▾</button>
+        <div id="userMenu" class="user-menu hidden">
+          <button data-act="settings">⚙️ 津貼設定</button>
+          <button data-act="export">⬇️ 匯出備份</button>
+          <button data-act="import">⬆️ 匯入備份</button>
+          <button data-act="switch">🔁 切換帳號</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content" id="content"><!-- views injected here --></main>
+
+    <!-- 手機底部導覽 -->
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="bnav active" data-view="students"><span>👦</span>學員</button>
+      <button class="bnav" data-view="log"><span>📒</span>日誌</button>
+      <button class="bnav" data-view="recommend"><span>🧭</span>推薦</button>
+      <button class="bnav" data-view="payroll"><span>💰</span>月結</button>
+    </nav>
+  </div>
+
+  <!-- 通用彈窗 -->
+  <div id="modalRoot"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <input id="importFile" type="file" accept="application/json" class="hidden" />
+
+  <script src="js/knowledge-base.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
