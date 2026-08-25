@@ -279,3 +279,31 @@ function kbNextLevel(level) {
   if (level === "中級") return "高級";
   return null;
 }
+
+/* 主題關鍵字提示 — 供課程大綱依內容自動比對推薦主題 */
+const TOPIC_HINTS = {
+  "程式設計 Python": ["python", "程式", "程式設計", "程式碼", "變數", "資料型態", "函式", "函數", "迴圈", "條件", "演算法", "物件", "class", "code", "coding", "字串", "清單", "list", "程式語言", "除錯"],
+  "英語會話 English": ["english", "英語", "英文", "會話", "對話", "文法", "grammar", "發音", "音標", "單字", "字彙", "vocabulary", "口說", "聽力", "時態", "句型", "會話練習"],
+  "數學 Math": ["數學", "math", "算術", "方程式", "函數", "代數", "幾何", "分數", "小數", "三角", "微積分", "統計", "機率", "座標", "比例", "因數", "倍數"],
+  "鋼琴 Piano": ["鋼琴", "piano", "樂理", "音樂", "音階", "和弦", "琶音", "五線譜", "節奏", "踏板", "樂譜", "指法", "視譜", "彈奏"],
+  "繪畫 Art": ["繪畫", "繪圖", "畫畫", "art", "素描", "構圖", "透視", "光影", "明暗", "色彩", "上色", "人體", "drawing", "sketch", "水彩", "線條"]
+};
+
+/**
+ * 依一段文字內容比對最相關的知識庫主題。
+ * 回傳 { topic, score } 或 null（無明顯匹配）。
+ */
+function kbMatchTopic(text) {
+  const lower = String(text || "").toLowerCase();
+  let best = null;
+  for (const [topic, hints] of Object.entries(TOPIC_HINTS)) {
+    let score = 0;
+    for (const h of hints) {
+      const needle = h.toLowerCase();
+      let idx = lower.indexOf(needle), n = 0;
+      while (idx !== -1 && n < 8) { score++; n++; idx = lower.indexOf(needle, idx + needle.length); }
+    }
+    if (!best || score > best.score) best = { topic, score };
+  }
+  return best && best.score > 0 ? best : null;
+}

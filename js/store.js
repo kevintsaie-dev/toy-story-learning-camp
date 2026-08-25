@@ -107,6 +107,26 @@ const Store = (() => {
   };
   const deleteLog = (id) => saveLogs(listLogs().filter(l => l.id !== id));
 
+  // ---------- 課程大綱 ----------
+  const listSyllabi = () => read(cur("syllabi"), []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const saveSyllabi = (list) => write(cur("syllabi"), list);
+  const getSyllabus = (id) => listSyllabi().find(x => x.id === id) || null;
+  const upsertSyllabus = (data) => {
+    const list = read(cur("syllabi"), []);
+    if (data.id) {
+      const i = list.findIndex(x => x.id === data.id);
+      if (i >= 0) list[i] = Object.assign(list[i], data);
+      else list.push(data);
+    } else {
+      data.id = uid();
+      data.createdAt = Date.now();
+      list.push(data);
+    }
+    saveSyllabi(list);
+    return data;
+  };
+  const deleteSyllabus = (id) => saveSyllabi(read(cur("syllabi"), []).filter(x => x.id !== id));
+
   // ---------- 統計 ----------
   // 某學員：總堂數、總時數
   const studentStats = (studentId) => {
@@ -155,13 +175,15 @@ const Store = (() => {
       account: { name: acct.name, avatar: acct.avatar },
       settings: getSettings(),
       students: listStudents(),
-      logs: listLogs()
+      logs: listLogs(),
+      syllabi: listSyllabi()
     };
   };
   const importData = (obj) => {
     if (!obj || obj._app !== "toy-story-learning-camp") throw new Error("檔案格式不符");
     if (Array.isArray(obj.students)) saveStudents(obj.students);
     if (Array.isArray(obj.logs)) saveLogs(obj.logs);
+    if (Array.isArray(obj.syllabi)) saveSyllabi(obj.syllabi);
     if (obj.settings) saveSettings(Object.assign(defaultSettings(), obj.settings));
   };
 
@@ -171,6 +193,7 @@ const Store = (() => {
     getSettings, saveSettings,
     listStudents, getStudent, upsertStudent, deleteStudent,
     listLogs, logsFor, upsertLog, deleteLog,
+    listSyllabi, getSyllabus, upsertSyllabus, deleteSyllabus,
     studentStats, monthlyReport, monthsWithLogs,
     exportData, importData
   };

@@ -169,7 +169,7 @@
     currentView = view;
     $$("#tabs .tab").forEach(t => t.classList.toggle("active", t.dataset.view === view));
     $$("#bottomNav .bnav").forEach(t => t.classList.toggle("active", t.dataset.view === view));
-    const map = { students: renderStudents, log: renderLog, recommend: renderRecommend, payroll: renderPayroll };
+    const map = { students: renderStudents, log: renderLog, syllabus: renderSyllabus, recommend: renderRecommend, payroll: renderPayroll };
     (map[view] || renderStudents)();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -395,6 +395,244 @@
         close(); renderLog(); toast(isEdit ? "紀錄已更新" : "紀錄已新增！");
       }}
     ]);
+  }
+
+  // ================= 課程大綱頁 =================
+  let syllabusDraft = null;   // 最近一次自動整理的結果（尚未儲存）
+  let syllabusPastedText = ""; // 保留使用者貼上/PDF 帶入的文字
+
+  function renderSyllabus() {
+    const c = $("#content");
+    const saved = Store.listSyllabi();
+    const students = Store.listStudents();
+    const stuOpts = ['<option value="">（不指定學員）</option>']
+      .concat(students.map(s => `<option value="${s.id}">${esc(s.avatar)} ${esc(s.name)}（${esc(s.level)}）</option>`)).join("");
+    const lvSeg = LEVELS.map((l, i) => `<button type="button" class="seg-opt ${i === 0 ? "sel" : ""}" data-lv="${l}">${levelIcon(l)} ${l}</button>`).join("");
+
+    const savedHtml = saved.length ? `<div class="grid grid-cards">${saved.map(syllabusCard).join("")}</div>` :
+      `<p class="muted" style="text-align:center;padding:14px 0">還沒有已儲存的大綱。用上方工具產生第一份吧！</p>`;
+
+    c.innerHTML = `
+      <div class="view-head"><div class="view-title">📑 課程大綱 <small>上傳 PDF 或貼上教材，自動整理大綱</small></div></div>
+
+      <div class="panel">
+        <div class="panel-title">🪄 自動整理課程大綱</div>
+        <div class="form-grid">
+          <div class="form-field"><label>課程名稱 *</label>
+            <input class="input" id="syTitle" maxlength="40" placeholder="例如：Python 程式入門班" /></div>
+          <div class="form-field"><label>適用程度</label><div class="seg" id="syLv">${lvSeg}</div></div>
+          <div class="form-field full"><label>指定學員（選填）</label><select class="input" id="syStudent">${stuOpts}</select></div>
+
+          <div class="form-field full"><label>教材內容 *（貼上文字，或用下方按鈕上傳 PDF 自動帶入）</label>
+            <textarea class="input" id="syText" style="min-height:150px" placeholder="把教材、講義、課本目錄或文章內容貼在這裡…">${esc(syllabusPastedText)}</textarea>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" id="syPdfBtn">📄 上傳 PDF 帶入文字</button>
+              <span class="muted" id="syPdfStatus" style="font-size:13px"></span>
+            </div>
+          </div>
+
+          <div class="form-field full"><label>補充說明（選填 — 課程目標、必教重點）</label>
+            <textarea class="input" id="sySupp" placeholder="每行一項，例如：&#10;能獨立寫出小程式&#10;著重實作與除錯"></textarea></div>
+          <div class="form-field full"><label>參考連結（選填）</label>
+            <input class="input" id="syRef" type="url" placeholder="https://…（會存為教材連結）" /></div>
+        </div>
+        <button class="btn btn-primary btn-block" id="syGenBtn" style="margin-top:14px">🪄 自動整理大綱</button>
+      </div>
+
+      <div id="syPreview"></div>
+
+      <div class="panel">
+        <div class="panel-title">📚 已儲存的大綱 <small class="muted" style="font-weight:400">（${saved.length}）</small></div>
+        ${savedHtml}
+      </div>`;
+
+    // 還原上次草稿預覽
+    if (syllabusDraft) renderSyllabusPreview(syllabusDraft);
+
+    $("#syLv").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-lv]"); if (!b) return;
+      $$("#syLv .seg-opt").forEach(x => x.classList.remove("sel")); b.classList.add("sel");
+    });
+    const hiddenPdf = document.createElement("input");
+    hiddenPdf.type = "file"; hiddenPdf.accept = "application/pdf"; hiddenPdf.style.display = "none";
+    c.appendChild(hiddenPdf);
+    $("#syPdfBtn").addEventListener("click", () => hiddenPdf.click());
+    hiddenPdf.addEventListener("change", () => { if (hiddenPdf.files[0]) handlePdfPick(hiddenPdf.files[0]); });
+    $("#syGenBtn").addEventListener("click", buildOutlineFromInputs);
+    $("#syText").addEventListener("input", (e) => { syllabusPastedText = e.target.value; });
+
+    $$(".syllabus-card", c).forEach(card => card.addEventListener("click", () => openSyllabusDetail(card.dataset.id)));
+  }
+
+  async function handlePdfPick(file) {
+    const status = $("#syPdfStatus");
+    status.textContent = "⏳ 解析 PDF 中…";
+    try {
+      const text = await OutlineEngine.extractPdfText(file, (p, total) => {
+        status.textContent = `⏳ 解析中… 第 ${p}/${total} 頁`;
+      });
+      if (!text.trim()) { status.textContent = "⚠️ 這份 PDF 沒有可擷取的文字（可能是掃描圖檔），請改用貼上文字。"; return; }
+      $("#syText").value = text;
+      syllabusPastedText = text;
+      status.textContent = `✅ 已帶入 ${file.name}（${text.length.toLocaleString()} 字）`;
+    } catch (err) {
+      status.textContent = "⚠️ PDF 解析失敗：" + (err.message || err) + "。請改用貼上文字。";
+    }
+  }
+
+  function buildOutlineFromInputs() {
+    const title = $("#syTitle").value.trim();
+    const text = $("#syText").value.trim();
+    const supplement = $("#sySupp").value.trim();
+    if (!title) { toast("請輸入課程名稱", "err"); return; }
+    if (!text && !supplement) { toast("請貼上教材內容或填寫補充說明", "err"); return; }
+    const level = $("#syLv .sel")?.dataset.lv || "初級";
+    const ref = $("#syRef").value.trim();
+    if (ref && !/^https?:\/\//i.test(ref)) { toast("參考連結需以 http(s):// 開頭", "err"); return; }
+
+    const outline = OutlineEngine.generateOutline(text, { supplement, title, level });
+    const reco = OutlineEngine.recommendResources(text + " " + title, outline.keywords, level);
+    syllabusDraft = {
+      title, level, studentId: $("#syStudent").value || "",
+      refUrl: ref, source: text.length > (supplement.length) ? "text" : "supplement",
+      units: outline.units, keywords: outline.keywords,
+      method: outline.method, suggestedSessions: outline.suggestedSessions,
+      reco
+    };
+    renderSyllabusPreview(syllabusDraft);
+    setTimeout(() => $("#syPreview")?.scrollIntoView({ behavior: "smooth" }), 60);
+  }
+
+  function methodLabel(m) {
+    return m === "structured" ? "偵測章節結構" : m === "heuristic" ? "依標題行整理" : "依段落自動分段";
+  }
+
+  function renderSyllabusPreview(d) {
+    const box = $("#syPreview");
+    if (!box) return;
+    const kw = (d.keywords || []).map(k => `<span class="tag">#${esc(k)}</span>`).join(" ") || '<span class="muted">—</span>';
+    box.innerHTML = `
+      <div class="panel" style="border-color:var(--woody-yellow)">
+        <div class="panel-title">✨ 整理結果預覽 <span class="badge badge-${esc(d.level)}" style="margin-left:6px">${levelIcon(d.level)} ${esc(d.level)}</span></div>
+        <p class="muted" style="margin-top:-6px">方式：${methodLabel(d.method)} · 共 ${d.units.filter(u => !u.isGoal).length} 個單元 · 建議約 <b>${d.suggestedSessions}</b> 堂</p>
+        ${outlineHtml(d.units)}
+        <div class="form-field" style="margin-top:14px"><label>內容關鍵字</label><div class="tags">${kw}</div></div>
+        <div class="modal-foot" style="padding:16px 0 0">
+          <button class="btn btn-green" id="sySave">💾 儲存這份大綱</button>
+        </div>
+      </div>
+      ${recoHtml(d.reco, d.level)}`;
+    $("#sySave").addEventListener("click", () => {
+      Store.upsertSyllabus(Object.assign({}, syllabusDraft));
+      syllabusDraft = null; syllabusPastedText = "";
+      toast("大綱已儲存！", "ok");
+      renderSyllabus();
+    });
+    bindActions(box);
+  }
+
+  function outlineHtml(units) {
+    return `<div class="reco-path" style="position:relative">
+      ${units.length > 1 ? '<div class="reco-line"></div>' : ""}
+      ${units.map((u, i) => `
+        <div class="reco-step">
+          <div class="reco-num">${u.isGoal ? "🎯" : (i + 1)}</div>
+          <div class="reco-body">
+            <h4>${esc(u.title)}</h4>
+            ${(u.items && u.items.length) ? `<ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${u.items.map(it => `<li>${esc(it)}</li>`).join("")}</ul>` : ""}
+          </div>
+        </div>`).join("")}
+    </div>`;
+  }
+
+  function recoHtml(reco, level) {
+    if (!reco) return "";
+    const kbBlock = reco.kbTopic ? `
+      <div class="panel">
+        <div class="panel-title">🎯 最相關的內建學習路線</div>
+        <p class="muted" style="margin-top:-6px">依內容判斷,這份教材接近 <b>${reco.kbTopic.icon} ${esc(reco.kbTopic.topic)}</b>。以下為 ${esc(reco.kbTopic.level)} 推薦資源:</p>
+        <div class="res-list">${reco.kbResources.map(resItemHtml).join("")}</div>
+        <button class="btn btn-ghost btn-sm" data-action="go-recommend" style="margin-top:12px">🧭 到適性推薦看完整路線</button>
+      </div>` : "";
+    const search = `
+      <div class="panel">
+        <div class="panel-title">🔍 依內容找更多學習資源</div>
+        <p class="muted" style="margin-top:-6px">用擷取到的關鍵字,一鍵搜尋相關教材(於新分頁開啟):</p>
+        <div class="res-list">${reco.searchLinks.map(resItemHtml).join("")}</div>
+      </div>`;
+    return kbBlock + search;
+  }
+
+  function resItemHtml(r) {
+    return `<a class="res-item" href="${esc(r.url)}" target="_blank" rel="noopener">
+      <span class="res-ico">${r.ico || "🔗"}</span>
+      <span class="res-meta"><b>${esc(r.title)}</b><span>${esc(r.url)}</span></span>
+      <span class="res-type">${esc(r.type)}</span>
+    </a>`;
+  }
+
+  function syllabusCard(s) {
+    const stu = s.studentId ? Store.getStudent(s.studentId) : null;
+    const units = (s.units || []).filter(u => !u.isGoal).length;
+    return `<div class="student-card lv-${esc(s.level)} syllabus-card" data-id="${s.id}">
+      <div class="sc-top">
+        <span class="sc-ava">📑</span>
+        <div style="flex:1;min-width:0">
+          <div class="sc-name" style="font-size:16px">${esc(s.title)}</div>
+          <span class="badge badge-${esc(s.level)}">${levelIcon(s.level)} ${esc(s.level)}</span>
+        </div>
+      </div>
+      ${stu ? `<div class="tags"><span class="tag">${esc(stu.avatar)} ${esc(stu.name)}</span></div>` : ""}
+      <div class="sc-stats">
+        <div class="sc-stat"><b>${units}</b><span>單元</span></div>
+        <div class="sc-stat"><b>${s.suggestedSessions || "—"}</b><span>建議堂數</span></div>
+      </div>
+    </div>`;
+  }
+
+  function outlineToText(s) {
+    let out = `課程大綱：${s.title}\n適用程度：${s.level}\n建議堂數：約 ${s.suggestedSessions} 堂\n\n`;
+    (s.units || []).forEach((u, i) => {
+      out += `${u.isGoal ? "🎯 " : (i + 1) + ". "}${u.title}\n`;
+      (u.items || []).forEach(it => out += `   - ${it}\n`);
+    });
+    if (s.keywords && s.keywords.length) out += `\n關鍵字：${s.keywords.join("、")}\n`;
+    if (s.refUrl) out += `參考連結：${s.refUrl}\n`;
+    return out;
+  }
+
+  function openSyllabusDetail(id) {
+    const s = Store.getSyllabus(id);
+    if (!s) return;
+    const stu = s.studentId ? Store.getStudent(s.studentId) : null;
+    modal(`📑 ${esc(s.title)}`, `
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+        <span class="badge badge-${esc(s.level)}">${levelIcon(s.level)} ${esc(s.level)}</span>
+        <span class="muted">建議約 ${s.suggestedSessions} 堂</span>
+        ${stu ? `<span class="tag">${esc(stu.avatar)} ${esc(stu.name)}</span>` : ""}
+      </div>
+      ${outlineHtml(s.units || [])}
+      ${(s.keywords && s.keywords.length) ? `<div class="form-field" style="margin-top:12px"><label>關鍵字</label><div class="tags">${s.keywords.map(k => `<span class="tag">#${esc(k)}</span>`).join(" ")}</div></div>` : ""}
+      ${s.refUrl ? `<div class="form-field" style="margin-top:12px"><label>參考連結</label><a class="log-url" href="${esc(s.refUrl)}" target="_blank" rel="noopener">🔗 ${esc(s.refUrl)}</a></div>` : ""}
+      ${recoHtml(s.reco, s.level)}
+    `, [
+      { label: "🗑️ 刪除", cls: "btn-danger", onClick: (close) => {
+        close(); confirmModal(`刪除大綱「${esc(s.title)}」？`, "此操作無法復原。", () => { Store.deleteSyllabus(id); renderSyllabus(); toast("已刪除"); });
+      }},
+      { label: "📋 複製文字", cls: "btn-ghost", onClick: () => {
+        const text = outlineToText(s);
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("已複製大綱文字")).catch(() => fallbackCopy(text));
+        else fallbackCopy(text);
+      }},
+      { label: "✅ 完成", cls: "btn-primary", onClick: (close) => close() }
+    ]);
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("已複製大綱文字"); } catch (e) { toast("複製失敗", "err"); }
+    ta.remove();
   }
 
   // ================= 適性推薦頁 =================
@@ -624,6 +862,7 @@
       if (a === "add-student") openStudentForm(null);
       if (a === "add-log") openLogForm(null);
       if (a === "go-students") switchView("students");
+      if (a === "go-recommend") switchView("recommend");
       if (a === "open-settings") openSettings();
     }));
   }
